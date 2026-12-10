@@ -1,0 +1,8 @@
+# CMake build outputs
+/build/
+
+# Local Qt Creator and CMake settings
+/.qtcreator/
+*.user
+*.user.*
+/CMakeUserPresets.json
