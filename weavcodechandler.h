@@ -1,5 +1,9 @@
 #ifndef WEAVCODECHANDLER_H
 #define WEAVCODECHANDLER_H
+#include <QString>
+#include <QSize>
+#include <QObject>
+
 extern "C" {
 #include <libavformat/avformat.h>
 #include <libavcodec/avcodec.h>
@@ -12,7 +16,25 @@ class WeAVCodecHandler
 {
 public:
     explicit WeAVCodecHandler();
-    virtual ~WeAVCodecHandler()=default;
+    virtual ~WeAVCodecHandler();
+
+    WeAVCodecHandler(const WeAVCodecHandler&) = delete;
+    WeAVCodecHandler& operator=(const WeAVCodecHandler&) = delete;
+
+    void setVideoFilePath(const QString& path);
+    QString getVideoFilePath();
+
+    QSize getMediaWidthHeight();
+    int initVideoCodec();
+    void uninitVideoCodec();
+
+private:
+    QString mVideoPath;
+    int mVideoWidth = 0;
+    int mVideoHeight = 0;
+    AVFormatContext* mformatContext = nullptr;
+    AVCodecContext* mVideoCodecContext = nullptr;
+    int mVideoStreamIndex = -1;
 };
 
 #endif // WEAVCODECHANDLER_H
