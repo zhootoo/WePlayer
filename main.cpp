@@ -1,11 +1,11 @@
-#include "jcmainwindow.h"
+#include "wemainwindow.h"
 
 #include <QApplication>
 
 int main(int argc, char *argv[])
 {
     QApplication a(argc, argv);
-    JCMainWindow w;
+    WeMainWindow w;
     w.show();
     return QApplication::exec();
 }

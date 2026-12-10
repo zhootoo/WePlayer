@@ -1,4 +1,4 @@
-#include "jcavcodechandler.h"
+#include "weavcodechandler.h"
 enum class MediaPlayStatus{
     MEDIAPLAY_STATUS_PLAYING,
     MEDIAPLAY_STATUS_PAUSE,
@@ -6,4 +6,7 @@ enum class MediaPlayStatus{
     MEDIAPLAY_STATUS_STOP
 };
 
-JCAVCodecHandler::JCAVCodecHandler() {}
+WeAVCodecHandler::WeAVCodecHandler()
+{
+    avformat_open_input(nullptr,nullptr,nullptr,nullptr);
+}
