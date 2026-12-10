@@ -65,12 +65,9 @@ void WeMainWindow::openMediaWithPath(const QString &path)
 {
     const QString fileName = QFileInfo(path).fileName();
     mediaHandler->setVideoFilePath(path);
-    const int result = mediaHandler->initVideoCodec();
+    const int result = mediaHandler->initAVCodec();
     if (result < 0) {
         statusBar()->showMessage(tr("Could not open video: %1 (error %2)").arg(fileName).arg(result));
         return;
     }
-
-    const QSize size = mediaHandler->getMediaWidthHeight();
-    statusBar()->showMessage(tr("Opened %1 (%2 × %3)").arg(fileName).arg(size.width()).arg(size.height()));
 }

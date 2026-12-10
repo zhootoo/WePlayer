@@ -37,7 +37,7 @@ QSize WeAVCodecHandler::getMediaWidthHeight()
     return QSize(mVideoWidth, mVideoHeight);
 }
 
-int WeAVCodecHandler::initVideoCodec()
+int WeAVCodecHandler::initAVCodec()
 {
     // Discard any previous session so retries cannot reuse stale stream state.
     uninitVideoCodec();
@@ -66,44 +66,71 @@ int WeAVCodecHandler::initVideoCodec()
         return fail("avformat_find_stream_info", result);
     }
 
-    const AVCodec* decoder = nullptr;
-    const int streamIndex = av_find_best_stream(
-        mformatContext, AVMEDIA_TYPE_VIDEO, -1, -1, &decoder, 0);
-    if (streamIndex < 0) {
-        return fail("av_find_best_stream", streamIndex);
-    }
+    const auto openDecoder = [this, &fail](AVMediaType type, int relatedStreamIndex,
+                                           int& streamIndex, AVCodecContext*& codecContext) {
+        const AVCodec* decoder = nullptr;
+        const int index = av_find_best_stream(mformatContext, type, -1, relatedStreamIndex, &decoder, 0);
+        if (index == AVERROR_STREAM_NOT_FOUND) {
+            // A recording may contain only one of the two media types.
+            return 0;
+        }
+        if (index < 0) {
+            return fail("av_find_best_stream", index);
+        }
 
-    // Copy the stream's codec parameters, including container-provided extradata.
-    const AVStream* stream = mformatContext->streams[streamIndex];
-    mVideoCodecContext = avcodec_alloc_context3(decoder);
-    if (!mVideoCodecContext) {
-        return fail("avcodec_alloc_context3", AVERROR(ENOMEM));
-    }
+        codecContext = avcodec_alloc_context3(decoder);
+        if (!codecContext) {
+            return fail("avcodec_alloc_context3", AVERROR(ENOMEM));
+        }
 
-    result = avcodec_parameters_to_context(mVideoCodecContext, stream->codecpar);
+        const AVStream* stream = mformatContext->streams[index];
+        // Copy codec parameters, including container-provided extradata.
+        int error = avcodec_parameters_to_context(codecContext, stream->codecpar);
+        if (error < 0) {
+            return fail("avcodec_parameters_to_context", error);
+        }
+        codecContext->pkt_timebase = stream->time_base;
+
+        error = avcodec_open2(codecContext, decoder, nullptr);
+        if (error < 0) {
+            return fail("avcodec_open2", error);
+        }
+
+        streamIndex = index;
+        return 0;
+    };
+
+    result = openDecoder(AVMEDIA_TYPE_VIDEO, -1, mVideoStreamIndex, mVideoCodecContext);
     if (result < 0) {
-        return fail("avcodec_parameters_to_context", result);
+        return result;
     }
-    mVideoCodecContext->pkt_timebase = stream->time_base;
 
-    result = avcodec_open2(mVideoCodecContext, decoder, nullptr);
+    result = openDecoder(AVMEDIA_TYPE_AUDIO, mVideoStreamIndex,mAudioStreamIndex, mAudioCodecContext);
     if (result < 0) {
-        return fail("avcodec_open2", result);
+        return result;
     }
 
-    // Publish stream information only after the decoder opens successfully.
-    mVideoStreamIndex = streamIndex;
-    mVideoWidth = mVideoCodecContext->width;
-    mVideoHeight = mVideoCodecContext->height;
-    av_dump_format(mformatContext,0,path.constData(),0);
+    if (!mVideoCodecContext && !mAudioCodecContext) {
+        return fail("Finding a video or audio stream", AVERROR_STREAM_NOT_FOUND);
+    }
+
+    if (mVideoCodecContext) {
+        mVideoWidth = mVideoCodecContext->width;
+        mVideoHeight = mVideoCodecContext->height;
+    }
+
+    qDebug() << "Video Index" << mVideoStreamIndex << "Audio Index" << mAudioStreamIndex;
+    av_dump_format(mformatContext, 0, path.constData(), 0);
     return 0;
 }
 
 void WeAVCodecHandler::uninitVideoCodec()
 {
     avcodec_free_context(&mVideoCodecContext);
+    avcodec_free_context(&mAudioCodecContext);
     avformat_close_input(&mformatContext);
     mVideoStreamIndex = -1;
+    mAudioStreamIndex = -1;
     mVideoWidth = 0;
     mVideoHeight = 0;
 }
