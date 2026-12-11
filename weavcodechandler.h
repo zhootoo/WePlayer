@@ -4,6 +4,7 @@
 #include <QSize>
 #include <QObject>
 #include <atomic>
+#include <memory>
 #include "wethreadsafequeue.h"
 extern "C" {
 #include <libavformat/avformat.h>
@@ -37,6 +38,16 @@ public:
     void stopPlayVideo();
 
 private:
+    struct PacketDeleter
+    {
+        void operator()(AVPacket* packet) const noexcept
+        {
+            av_packet_free(&packet);
+        }
+    };
+
+    using PacketPtr = std::unique_ptr<AVPacket, PacketDeleter>;
+
     void startMediaProcessThreads();
     void doReadMediaFrameThread();
     void doAudioDecodeThread();
@@ -67,8 +78,8 @@ private:
     AVRational mVStreamRational;
     AVRational mAStreamRational;
 
-    WeThreadSafeQueue<AVPacket*> mAudioPktQueue;
-    WeThreadSafeQueue<AVPacket*> mVideoPktQueue;
+    WeThreadSafeQueue<PacketPtr> mAudioPktQueue;
+    WeThreadSafeQueue<PacketPtr> mVideoPktQueue;
 };
 
 #endif // WEAVCODECHANDLER_H

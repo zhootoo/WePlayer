@@ -6,6 +6,7 @@
 #include <iostream>
 #include <atomic>
 #include <thread>
+#include <utility>
 extern "C" {
 #include <libavutil/error.h>
 }
@@ -183,24 +184,25 @@ void WeAVCodecHandler::doReadMediaFrameThread()
 
 void WeAVCodecHandler::readMediaPacket()
 {
-    AVPacket* packet = av_packet_alloc();
-    if(!packet)
-    {
+    PacketPtr packet{av_packet_alloc()};
+    if (!packet) {
         return;
     }
+
     mMediaPlayStatus = MediaPlayStatus::MEDIAPLAY_STATUS_PLAYING;
-    int retValue = av_read_frame(mformatContext,packet);
-    if(retValue >=0)
-    {
-        if(packet->stream_index == mVideoStreamIndex)
+    int retValue = av_read_frame(mformatContext, packet.get());
+    if ( retValue< 0) {
+        if(retValue == AVERROR_EOF)
         {
-
+            readFileEOF = true;
         }
+        return;
+    }
 
-        if(packet->stream_index == mAudioStreamIndex)
-        {
-
-        }
+    if (packet->stream_index == mAudioStreamIndex) {
+        mAudioPktQueue.push(std::move(packet));
+    } else if (packet->stream_index == mVideoStreamIndex) {
+        mVideoPktQueue.push(std::move(packet));
     }
 }
 
