@@ -27,18 +27,30 @@ public:
     QSize getMediaWidthHeight();
     int initAVCodec();
     void uninitVideoCodec();
+    void startPlayVideo();
+    void stopPlayVideo();
+
+private:
+    void startMediaProcessThreads();
+    void doReadMediaFrameThread();
+    void doAudioDecodeThread();
+    void doVideoDecodeThread();
 
 private:
     QString mVideoPath;
     int mVideoWidth = 0;
     int mVideoHeight = 0;
+
+    int mVideoStreamIndex = -1;
+    int mAudioStreamIndex = -1;
+
     AVFormatContext* mformatContext = nullptr;
 
     AVCodecContext* mVideoCodecContext = nullptr;
     AVCodecContext* mAudioCodecContext = nullptr;
 
-    int mVideoStreamIndex = -1;
-    int mAudioStreamIndex = -1;
+    AVRational mVStreamRational;
+    AVRational mAStreamRational;
 };
 
 #endif // WEAVCODECHANDLER_H

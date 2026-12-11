@@ -12,6 +12,7 @@ qt_add_executable(WeMPlayer
     wemainwindow.h
     wemainwindow.ui
     weavcodechandler.h weavcodechandler.cpp
+    wethreadsafequeue.h
 )
 
 target_link_libraries(WeMPlayer

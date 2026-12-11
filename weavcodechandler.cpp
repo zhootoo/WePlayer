@@ -2,7 +2,10 @@
 #include <QByteArray>
 #include <QDebug>
 #include <cerrno>
-
+#include <mutex>
+#include <iostream>
+#include <atomic>
+#include <thread>
 extern "C" {
 #include <libavutil/error.h>
 }
@@ -119,9 +122,54 @@ int WeAVCodecHandler::initAVCodec()
         mVideoHeight = mVideoCodecContext->height;
     }
 
+    AVStream* videoStream = mformatContext->streams[mVideoStreamIndex];
+    AVStream* audioStream = mformatContext->streams[mAudioStreamIndex];
+
+    mVStreamRational = videoStream->time_base;
+    mAStreamRational = audioStream->time_base;
+
     qDebug() << "Video Index" << mVideoStreamIndex << "Audio Index" << mAudioStreamIndex;
+    qDebug()<<"V Rational: "<<videoStream->time_base.num<<" "<<videoStream->time_base.den;
+    qDebug()<<"A Rational: "<<audioStream->time_base.num<<" "<<audioStream->time_base.den;
     av_dump_format(mformatContext, 0, path.constData(), 0);
     return 0;
+}
+
+void WeAVCodecHandler::startPlayVideo()
+{
+    startMediaProcessThreads();
+}
+
+void WeAVCodecHandler::stopPlayVideo()
+{
+
+}
+
+void WeAVCodecHandler::startMediaProcessThreads()
+{
+    std::thread readFrameThread(&WeAVCodecHandler::doReadMediaFrameThread,this);
+    readFrameThread.detach();
+
+    std::thread audioDecodeThread(&WeAVCodecHandler::doAudioDecodeThread,this);
+    audioDecodeThread.detach();
+
+    std::thread videoDecodeThread(&WeAVCodecHandler::doVideoDecodeThread,this);
+    videoDecodeThread.detach();
+}
+
+void WeAVCodecHandler::doReadMediaFrameThread()
+{
+
+}
+
+void WeAVCodecHandler::doAudioDecodeThread()
+{
+
+}
+
+void WeAVCodecHandler::doVideoDecodeThread()
+{
+
 }
 
 void WeAVCodecHandler::uninitVideoCodec()
