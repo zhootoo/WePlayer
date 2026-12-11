@@ -1,35 +1,60 @@
 #ifndef WEMAINWINDOW_H
 #define WEMAINWINDOW_H
 
+#include "weplayercontroller.h"
 #include <QMainWindow>
-#include <memory>
 
 class QDragEnterEvent;
 class QDropEvent;
+class QHBoxLayout;
+class QLabel;
+class QPushButton;
+class QSlider;
+class WeVideoWidget;
 
-QT_BEGIN_NAMESPACE
-namespace Ui {
-class WeMainWindow;
-}
-QT_END_NAMESPACE
-class WeAVCodecHandler;
 class WeMainWindow : public QMainWindow
 {
     Q_OBJECT
-
 public:
     explicit WeMainWindow(QWidget *parent = nullptr);
     ~WeMainWindow() override;
+    void openMediaWithPath(const QString &path);
 
 protected:
     void dragEnterEvent(QDragEnterEvent *event) override;
     void dropEvent(QDropEvent *event) override;
 
-private slots:
-    void openMediaWithPath(const QString& path);
-
 private:
-    Ui::WeMainWindow *ui;
-    std::shared_ptr<WeAVCodecHandler> mediaHandler;
+    void createInterface();
+    QHBoxLayout *createTimeline(QWidget *parent);
+    QHBoxLayout *createControls(QWidget *parent);
+    void connectControls();
+    void connectPlaybackSignals();
+    void createShortcuts();
+    void chooseFile();
+    void togglePlay();
+    void toggleFullscreen();
+    void seekRelative(qint64 offsetMs);
+    void seekToSliderPosition();
+    void updateState(WePlayerController::State state);
+    void updatePosition(qint64 positionMs);
+    void updateTimeLabel(qint64 positionMs);
+
+    WePlayerController *player_;
+    WeVideoWidget *videoWidget_ = nullptr;
+    QPushButton *openButton_ = nullptr;
+    QPushButton *playButton_ = nullptr;
+    QPushButton *stopButton_ = nullptr;
+    QPushButton *backButton_ = nullptr;
+    QPushButton *forwardButton_ = nullptr;
+    QPushButton *muteButton_ = nullptr;
+    QPushButton *fullscreenButton_ = nullptr;
+    QSlider *progressSlider_ = nullptr;
+    QSlider *volumeSlider_ = nullptr;
+    QLabel *timeLabel_ = nullptr;
+    QLabel *stateLabel_ = nullptr;
+    qint64 durationMs_ = 0;
+    bool draggingProgress_ = false;
 };
-#endif // WEMAINWINDOW_H
+
+#endif
