@@ -213,7 +213,26 @@ void WeAVCodecHandler::doAudioDecodeThread()
 
 void WeAVCodecHandler::doVideoDecodeThread()
 {
+    if(!mformatContext)
+        return;
+    if(!mVideoFrame)
+    {
+        mVideoFrame = av_frame_alloc();
+    }
 
+    while(mThreadRunning)
+    {
+        mVideoThreadRunning = true;
+        if(mMediaPlayStatus == MediaPlayStatus::MEDIAPLAY_STATUS_PAUSE){
+            threadsleep(10);
+            continue;
+        }
+
+        PacketPtr packet;
+        mVideoPktQueue.try_pop(packet);
+        if(!packet) return;
+        int retValue = avcodec_send_packet(mVideoCodecContext,packet.get());
+    }
 }
 
 void WeAVCodecHandler::uninitVideoCodec()

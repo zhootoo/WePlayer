@@ -65,6 +65,8 @@ private:
 
     std::atomic<bool> mThreadRunning{false};
     std::atomic<bool> mFileThreadRunning{false};
+    std::atomic<bool> mVideoThreadRunning{false};
+    std::atomic<bool> mAudioThreadRunning{false};
 
     bool readFileEOF = false;
 
@@ -74,6 +76,9 @@ private:
 
     AVCodecContext* mVideoCodecContext = nullptr;
     AVCodecContext* mAudioCodecContext = nullptr;
+
+    AVFrame* mVideoFrame = nullptr;
+    AVFrame* mAudioFrame = nullptr;
 
     AVRational mVStreamRational;
     AVRational mAStreamRational;
