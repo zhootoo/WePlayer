@@ -113,6 +113,17 @@ int WeAVCodecHandler::initAVCodec()
         return fail("Finding a video or audio stream", AVERROR_STREAM_NOT_FOUND);
     }
 
+    if(!mYUVFrame)
+    {
+        mYUVFrame = av_frame_alloc();
+    }
+
+    if(!mYUV420Buffer)
+    {
+        mYUV420Buffer = (uint8_t*)av_malloc(av_image_get_buffer_size(AV_PIX_FMT_YUV420P,mVideoCodecContext->width,mVideoCodecContext->height,1));
+    }
+    av_image_fill_arrays(mYUVFrame->data,mYUVFrame->linesize,mYUV420Buffer,AV_PIX_FMT_YUV420P,mVideoCodecContext->width,mVideoCodecContext->height,1);
+
     if (mVideoCodecContext) {
         mVideoWidth = mVideoCodecContext->width;
         mVideoHeight = mVideoCodecContext->height;
@@ -182,6 +193,22 @@ void WeAVCodecHandler::doReadMediaFrameThread()
     }
 }
 
+void WeAVCodecHandler::convertAndRenderVideo(AVFrame* decodedVideoFrame, long long ppts)
+{
+    if(!decodedVideoFrame) return;
+    if(!videoSWSCtx)
+    {
+        videoSWSCtx = sws_getContext(mVideoWidth,mVideoHeight,mVideoCodecContext->pix_fmt,
+                                    mVideoCodecContext->width,mVideoCodecContext->height,
+                                     AV_PIX_FMT_YUV420P,SWS_BICUBIC,nullptr,nullptr,nullptr);
+        sws_scale(videoSWSCtx,decodedVideoFrame->data,decodedVideoFrame->linesize,0,mVideoCodecContext->height,mYUVFrame->data,decodedVideoFrame->linesize);
+    }
+}
+void WeAVCodecHandler::convertAndPlayAudio(AVFrame* decodedAudioFrame)
+{
+
+}
+
 void WeAVCodecHandler::readMediaPacket()
 {
     PacketPtr packet{av_packet_alloc()};
@@ -229,9 +256,21 @@ void WeAVCodecHandler::doVideoDecodeThread()
         }
 
         PacketPtr packet;
-        mVideoPktQueue.try_pop(packet);
+        mVideoPktQueue.wait_and_pop(packet);
         if(!packet) return;
         int retValue = avcodec_send_packet(mVideoCodecContext,packet.get());
+        if(retValue !=0)
+        {
+            packet.reset();
+            continue;
+        }
+
+        int decodeRet = avcodec_receive_frame(mVideoCodecContext, mVideoFrame);
+        if(decodeRet == 0)
+        {
+            //渲染流程
+            convertAndRenderVideo(mVideoFrame,packet->pts);
+        }
     }
 }
 

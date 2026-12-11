@@ -54,6 +54,8 @@ private:
     void doVideoDecodeThread();
     void threadsleep(int mseconds);
     void readMediaPacket();
+    void convertAndRenderVideo(AVFrame* decodedVideoFrame, long long ppts);
+    void convertAndPlayAudio(AVFrame* decodedAudioFrame);
 
 private:
     QString mVideoPath;
@@ -78,7 +80,12 @@ private:
     AVCodecContext* mAudioCodecContext = nullptr;
 
     AVFrame* mVideoFrame = nullptr;
+    AVFrame* mYUVFrame = nullptr;
     AVFrame* mAudioFrame = nullptr;
+    uint8_t* mYUV420Buffer=nullptr;
+
+    SwrContext* audioSWRCtx = nullptr;
+    SwsContext* videoSWSCtx = nullptr;
 
     AVRational mVStreamRational;
     AVRational mAStreamRational;
