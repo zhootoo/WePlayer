@@ -9,12 +9,7 @@
 extern "C" {
 #include <libavutil/error.h>
 }
-enum class MediaPlayStatus{
-    MEDIAPLAY_STATUS_PLAYING,
-    MEDIAPLAY_STATUS_PAUSE,
-    MEDIAPLAY_STATUS_SEEK,
-    MEDIAPLAY_STATUS_STOP
-};
+
 
 WeAVCodecHandler::WeAVCodecHandler()
 {
@@ -147,6 +142,7 @@ void WeAVCodecHandler::stopPlayVideo()
 
 void WeAVCodecHandler::startMediaProcessThreads()
 {
+    mThreadRunning = true;
     std::thread readFrameThread(&WeAVCodecHandler::doReadMediaFrameThread,this);
     readFrameThread.detach();
 
@@ -157,9 +153,55 @@ void WeAVCodecHandler::startMediaProcessThreads()
     videoDecodeThread.detach();
 }
 
+void WeAVCodecHandler::threadsleep(int mseconds)
+{
+    std::this_thread::sleep_for(std::chrono::milliseconds(mseconds));
+}
+
 void WeAVCodecHandler::doReadMediaFrameThread()
 {
+    while(mThreadRunning)
+    {
+        mFileThreadRunning = true;
+        if(mMediaPlayStatus == MediaPlayStatus::MEDIAPLAY_STATUS_PAUSE)
+        {
+            threadsleep(10);
+            continue;
+        }
+        if(mVideoPktQueue.size()>600 && mAudioPktQueue.size()>1200)
+        {
+            threadsleep(10);
+            continue;
+        }
 
+        if(!readFileEOF)
+        {
+            readMediaPacket();
+        }
+    }
+}
+
+void WeAVCodecHandler::readMediaPacket()
+{
+    AVPacket* packet = av_packet_alloc();
+    if(!packet)
+    {
+        return;
+    }
+    mMediaPlayStatus = MediaPlayStatus::MEDIAPLAY_STATUS_PLAYING;
+    int retValue = av_read_frame(mformatContext,packet);
+    if(retValue >=0)
+    {
+        if(packet->stream_index == mVideoStreamIndex)
+        {
+
+        }
+
+        if(packet->stream_index == mAudioStreamIndex)
+        {
+
+        }
+    }
 }
 
 void WeAVCodecHandler::doAudioDecodeThread()

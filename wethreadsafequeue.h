@@ -29,6 +29,12 @@ public:
         data_queue.pop();
     }
 
+    std::size_t size() const
+    {
+        std::lock_guard<std::mutex> lk(mut);
+        return data_queue.size();
+    }
+
     std::shared_ptr<T> wait_and_pop()
     {
         std::unique_lock<std::mutex> lk(mut);

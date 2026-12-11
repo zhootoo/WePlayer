@@ -3,7 +3,8 @@
 #include <QString>
 #include <QSize>
 #include <QObject>
-
+#include <atomic>
+#include "wethreadsafequeue.h"
 extern "C" {
 #include <libavformat/avformat.h>
 #include <libavcodec/avcodec.h>
@@ -11,7 +12,12 @@ extern "C" {
 #include <libswresample/swresample.h>
 #include <libavutil/imgutils.h>
 }
-
+enum class MediaPlayStatus{
+    MEDIAPLAY_STATUS_PLAYING,
+    MEDIAPLAY_STATUS_PAUSE,
+    MEDIAPLAY_STATUS_SEEK,
+    MEDIAPLAY_STATUS_STOP
+};
 class WeAVCodecHandler
 {
 public:
@@ -35,6 +41,8 @@ private:
     void doReadMediaFrameThread();
     void doAudioDecodeThread();
     void doVideoDecodeThread();
+    void threadsleep(int mseconds);
+    void readMediaPacket();
 
 private:
     QString mVideoPath;
@@ -44,6 +52,13 @@ private:
     int mVideoStreamIndex = -1;
     int mAudioStreamIndex = -1;
 
+    std::atomic<bool> mThreadRunning{false};
+    std::atomic<bool> mFileThreadRunning{false};
+
+    bool readFileEOF = false;
+
+    MediaPlayStatus mMediaPlayStatus = MediaPlayStatus::MEDIAPLAY_STATUS_STOP;
+
     AVFormatContext* mformatContext = nullptr;
 
     AVCodecContext* mVideoCodecContext = nullptr;
@@ -51,6 +66,9 @@ private:
 
     AVRational mVStreamRational;
     AVRational mAStreamRational;
+
+    WeThreadSafeQueue<AVPacket*> mAudioPktQueue;
+    WeThreadSafeQueue<AVPacket*> mVideoPktQueue;
 };
 
 #endif // WEAVCODECHANDLER_H
