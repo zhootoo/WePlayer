@@ -1,6 +1,6 @@
 # WeMPlayer
 
-基于 Qt Widgets、FFmpeg 和 OpenGL 的本地音视频播放器。
+基于 Qt Widgets、FFmpeg 和 OpenGL 的本地音视频播放器，基于之前所做的项目进行技术复盘回忆所做，本项目目的为个人技术复盘用。
 
 ## 使用
 
