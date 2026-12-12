@@ -1,7 +1,7 @@
 #include "wemainwindow.h"
 #include "weplayercontroller.h"
 #include "wethreadsafequeue.h"
-#include "wevideowidget.h"
+#include "weglvideowidget.h"
 #include <QAudioDevice>
 #include <QDragEnterEvent>
 #include <QDropEvent>
@@ -11,6 +11,7 @@
 #include <QMimeData>
 #include <QProcess>
 #include <QPushButton>
+#include <QQuickWindow>
 #include <QSignalSpy>
 #include <QSlider>
 #include <QStandardPaths>
@@ -24,6 +25,9 @@
 class PlaybackTest : public QObject
 {
     Q_OBJECT
+public:
+    static void initMain() { WeGLVideoWidget::configureGraphics(); }
+
 private:
     QTemporaryDir directory_;
     QString videoPath_, audioVideoPath_, audioPath_, offsetVideoPath_, oddSizeVideoPath_;
@@ -245,11 +249,22 @@ private slots:
     }
     void openGLPlanes()
     {
-        WeVideoWidget widget;
-        QSignalSpy errors(&widget, &WeVideoWidget::renderError);
-        widget.resize(400, 300);
-        widget.show();
-        QVERIFY(QTest::qWaitForWindowExposed(&widget));
+        std::atomic<bool> renderedOffGuiThread{false};
+        WeMainWindow mainWindow;
+        mainWindow.resize(500, 550);
+        mainWindow.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&mainWindow));
+        auto *window = mainWindow.windowHandle()->findChild<QQuickWindow *>();
+        QVERIFY(window);
+        auto *widget = window->contentItem()->findChild<WeGLVideoWidget *>();
+        QVERIFY(widget);
+        QSignalSpy errors(widget, &WeGLVideoWidget::renderError);
+        auto *guiThread = QThread::currentThread();
+        connect(window, &QQuickWindow::beforeRendering, window, [&renderedOffGuiThread, guiThread] {
+            if (QThread::currentThread() != guiThread)
+                renderedOffGuiThread = true;
+        }, Qt::DirectConnection);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
         auto frame = std::make_shared<WeVideoFrame>();
         frame->width = 321;
         frame->height = 181;
@@ -257,17 +272,42 @@ private slots:
         frame->yPlane = QByteArray(321 * 181, char(81));
         frame->uPlane = QByteArray(161 * 91, char(90));
         frame->vPlane = QByteArray(161 * 91, char(240));
-        widget.setFrame(frame);
-        const QImage image = widget.grabFramebuffer();
+        frame->yPlane.replace(0, 321 * 90, QByteArray(321 * 90, char(235)));
+        frame->uPlane.replace(0, 161 * 45, QByteArray(161 * 45, char(128)));
+        frame->vPlane.replace(0, 161 * 45, QByteArray(161 * 45, char(128)));
+        widget->setFrame(frame);
+        const QImage image = window->grabWindow();
         QVERIFY2(errors.isEmpty(),
                  errors.isEmpty() ? "" : qPrintable(errors.first().at(0).toString()));
         QVERIFY(!image.isNull());
-        const QColor center = image.pixelColor(image.width() / 2, image.height() / 2);
-        QVERIFY(center.red() > 220 && center.green() < 30 && center.blue() < 30);
-        const QColor border = image.pixelColor(image.width() / 2, 2);
-        QVERIFY(border.red() < 5 && border.green() < 5 && border.blue() < 5);
-        widget.setFrame({});
-        const QImage cleared = widget.grabFramebuffer();
+        if (qgetenv("QSG_RENDER_LOOP") == "threaded")
+            QVERIFY(renderedOffGuiThread);
+        const int centerX = image.width() / 2;
+        const int centerY = image.height() / 2;
+        const double videoHeight = qMin(double(image.height()),
+                                        image.width() / frame->displayAspectRatio);
+        const double videoWidth = videoHeight * frame->displayAspectRatio;
+        const QColor top = image.pixelColor(centerX, centerY - qRound(videoHeight / 4));
+        QVERIFY(top.red() > 230 && top.green() > 230 && top.blue() > 230);
+        const QColor bottom = image.pixelColor(centerX, centerY + qRound(videoHeight / 4));
+        QVERIFY(bottom.red() > 220 && bottom.green() < 30 && bottom.blue() < 30);
+        const double horizontalMargin = image.width() - videoWidth;
+        const double verticalMargin = image.height() - videoHeight;
+        QVERIFY(qMax(horizontalMargin, verticalMargin) > 8);
+        const QColor border = horizontalMargin > verticalMargin ? image.pixelColor(2, centerY)
+                                                               : image.pixelColor(centerX, 2);
+        QCOMPARE(border, QColor(Qt::black));
+        auto nextFrame = std::make_shared<WeVideoFrame>(*frame);
+        nextFrame->yPlane.fill(char(126));
+        nextFrame->uPlane.fill(char(128));
+        nextFrame->vPlane.fill(char(128));
+        widget->setFrame(nextFrame);
+        const QImage updated = window->grabWindow();
+        const QColor gray = updated.pixelColor(centerX, updated.height() / 2);
+        QVERIFY(gray.red() > 110 && gray.red() < 145 && gray.red() == gray.green() &&
+                gray.red() == gray.blue());
+        widget->setFrame({});
+        const QImage cleared = window->grabWindow();
         QVERIFY(cleared.pixelColor(cleared.width() / 2, cleared.height() / 2).red() < 5);
     }
     void windowControlsAndDrop()
@@ -275,16 +315,23 @@ private slots:
         WeMainWindow window;
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
+        auto *videoWindow = window.windowHandle()->findChild<QQuickWindow *>();
+        QVERIFY(videoWindow);
+        QVERIFY(QTest::qWaitForWindowExposed(videoWindow));
         auto *player = window.findChild<WePlayerController *>();
         QVERIFY(player);
         QMimeData mime;
         mime.setUrls({QUrl::fromLocalFile(videoPath_)});
         QDragEnterEvent enter(QPoint(20, 20), Qt::CopyAction, &mime, Qt::LeftButton,
                               Qt::NoModifier);
-        QApplication::sendEvent(&window, &enter);
+        QApplication::sendEvent(videoWindow, &enter);
         QVERIFY(enter.isAccepted());
+        QDragMoveEvent move(QPoint(20, 20), Qt::CopyAction, &mime, Qt::LeftButton,
+                            Qt::NoModifier);
+        QApplication::sendEvent(videoWindow, &move);
+        QVERIFY(move.isAccepted());
         QDropEvent drop(QPointF(20, 20), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
-        QApplication::sendEvent(&window, &drop);
+        QApplication::sendEvent(videoWindow, &drop);
         QVERIFY(drop.isAccepted());
         QTRY_VERIFY_WITH_TIMEOUT(player->position() >= 150, 3000);
         QVERIFY(QFile::exists(videoPath_));
@@ -293,6 +340,10 @@ private slots:
         QTest::keyClick(&window, Qt::Key_Space);
         QTRY_COMPARE_WITH_TIMEOUT(player->state(), WePlayerController::State::Playing, 1000);
         QTest::keyClick(&window, Qt::Key_F11);
+        QTRY_VERIFY(window.isFullScreen());
+        QTest::keyClick(&window, Qt::Key_Escape);
+        QTRY_VERIFY(!window.isFullScreen());
+        QTest::mouseDClick(videoWindow, Qt::LeftButton);
         QTRY_VERIFY(window.isFullScreen());
         QTest::keyClick(&window, Qt::Key_Escape);
         QTRY_VERIFY(!window.isFullScreen());

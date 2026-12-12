@@ -10,7 +10,7 @@ class QHBoxLayout;
 class QLabel;
 class QPushButton;
 class QSlider;
-class WeVideoWidget;
+class WeGLVideoWidget;
 
 class WeMainWindow : public QMainWindow
 {
@@ -21,6 +21,7 @@ public:
     void openMediaWithPath(const QString &path);
 
 protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
     void dragEnterEvent(QDragEnterEvent *event) override;
     void dropEvent(QDropEvent *event) override;
 
@@ -41,7 +42,7 @@ private:
     void updateTimeLabel(qint64 positionMs);
 
     WePlayerController *player_;
-    WeVideoWidget *videoWidget_ = nullptr;
+    WeGLVideoWidget *videoWidget_ = nullptr;
     QPushButton *openButton_ = nullptr;
     QPushButton *playButton_ = nullptr;
     QPushButton *stopButton_ = nullptr;

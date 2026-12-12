@@ -1,5 +1,5 @@
 #include "wemainwindow.h"
-#include "wevideowidget.h"
+#include "weglvideowidget.h"
 #include <QAction>
 #include <QDragEnterEvent>
 #include <QDropEvent>
@@ -10,6 +10,7 @@
 #include <QMenuBar>
 #include <QMimeData>
 #include <QPushButton>
+#include <QQuickWindow>
 #include <QShortcut>
 #include <QSlider>
 #include <QStatusBar>
@@ -29,6 +30,17 @@ QString droppedFilePath(const QMimeData *data)
         return {};
     const QString path = urls.front().toLocalFile();
     return QFileInfo(path).isFile() ? path : QString{};
+}
+
+void acceptMediaDrag(QDropEvent *event)
+{
+    if (event->possibleActions().testFlag(Qt::CopyAction) &&
+        !droppedFilePath(event->mimeData()).isEmpty()) {
+        event->setDropAction(Qt::CopyAction);
+        event->accept();
+    } else {
+        event->ignore();
+    }
 }
 
 QString formatTime(qint64 milliseconds)
@@ -89,9 +101,21 @@ void WeMainWindow::createInterface()
     auto *central = new QWidget(this);
     auto *layout = new QVBoxLayout(central);
     layout->setContentsMargins(8, 8, 8, 8);
-    videoWidget_ = new WeVideoWidget(central);
-    videoWidget_->setObjectName("videoWidget");
-    layout->addWidget(videoWidget_, 1);
+    auto *videoWindow = new QQuickWindow;
+    videoWindow->setFlag(Qt::WindowDoesNotAcceptFocus);
+    videoWindow->setColor(Qt::black);
+    auto *videoArea = QWidget::createWindowContainer(videoWindow, central);
+    videoArea->setObjectName("videoWidget");
+    videoArea->setMinimumSize(320, 180);
+    layout->addWidget(videoArea, 1);
+
+    auto *root = videoWindow->contentItem();
+    videoWidget_ = new WeGLVideoWidget(root);
+    const auto resizeVideo = [root, video = videoWidget_] { video->setSize(root->size()); };
+    connect(root, &QQuickItem::widthChanged, videoWidget_, resizeVideo);
+    connect(root, &QQuickItem::heightChanged, videoWidget_, resizeVideo);
+    resizeVideo();
+    videoWindow->installEventFilter(this);
     layout->addLayout(createTimeline(central));
     layout->addLayout(createControls(central));
     setCentralWidget(central);
@@ -158,7 +182,7 @@ void WeMainWindow::connectControls()
     connect(muteButton_, &QPushButton::toggled, this,
             [this](bool muted) { muteButton_->setText(muted ? tr("取消静音") : tr("静音")); });
     connect(fullscreenButton_, &QPushButton::clicked, this, &WeMainWindow::toggleFullscreen);
-    connect(videoWidget_, &WeVideoWidget::doubleClicked, this, &WeMainWindow::toggleFullscreen);
+    connect(videoWidget_, &WeGLVideoWidget::doubleClicked, this, &WeMainWindow::toggleFullscreen);
     connect(progressSlider_, &QSlider::sliderPressed, this, [this] { draggingProgress_ = true; });
     connect(progressSlider_, &QSlider::sliderMoved, this,
             [this](int value) { updateTimeLabel(durationMs_ * value / ProgressSteps); });
@@ -175,7 +199,7 @@ void WeMainWindow::connectControls()
 
 void WeMainWindow::connectPlaybackSignals()
 {
-    connect(player_, &WePlayerController::frameReady, videoWidget_, &WeVideoWidget::setFrame);
+    connect(player_, &WePlayerController::frameReady, videoWidget_, &WeGLVideoWidget::setFrame);
     connect(player_, &WePlayerController::durationChanged, this, [this](qint64 durationMs) {
         durationMs_ = durationMs;
         updatePosition(0);
@@ -184,10 +208,15 @@ void WeMainWindow::connectPlaybackSignals()
     connect(player_, &WePlayerController::stateChanged, this, &WeMainWindow::updateState);
     connect(player_, &WePlayerController::errorOccurred, this,
             [this](const QString &message) { stateLabel_->setText(message); });
-    connect(videoWidget_, &WeVideoWidget::renderError, this, [this](const QString &message) {
+    const auto reportRenderError = [this](const QString &message) {
         player_->stop();
         stateLabel_->setText(message);
-    });
+    };
+    connect(videoWidget_, &WeGLVideoWidget::renderError, this, reportRenderError);
+    connect(videoWidget_->window(), &QQuickWindow::sceneGraphError, this,
+            [reportRenderError](QQuickWindow::SceneGraphError, const QString &message) {
+                reportRenderError(message);
+            });
 }
 
 void WeMainWindow::createShortcuts()
@@ -285,15 +314,25 @@ void WeMainWindow::updateTimeLabel(qint64 positionMs)
     timeLabel_->setText(formatTime(positionMs) + " / " + formatTime(durationMs_));
 }
 
+bool WeMainWindow::eventFilter(QObject *watched, QEvent *event)
+{
+    // The native video window can receive drops directly.
+    switch (event->type()) {
+        case QEvent::DragEnter:
+        case QEvent::DragMove:
+            acceptMediaDrag(static_cast<QDropEvent *>(event));
+            return true;
+        case QEvent::Drop:
+            dropEvent(static_cast<QDropEvent *>(event));
+            return true;
+        default:
+            return QMainWindow::eventFilter(watched, event);
+    }
+}
+
 void WeMainWindow::dragEnterEvent(QDragEnterEvent *event)
 {
-    if (event->possibleActions().testFlag(Qt::CopyAction) &&
-        !droppedFilePath(event->mimeData()).isEmpty()) {
-        event->setDropAction(Qt::CopyAction);
-        event->accept();
-    } else {
-        event->ignore();
-    }
+    acceptMediaDrag(event);
 }
 
 void WeMainWindow::dropEvent(QDropEvent *event)

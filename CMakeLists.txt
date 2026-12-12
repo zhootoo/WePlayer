@@ -3,7 +3,7 @@ project(WeMPlayer LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
-find_package(Qt6 6.5 REQUIRED COMPONENTS Core Widgets Multimedia OpenGL OpenGLWidgets)
+find_package(Qt6 6.5 REQUIRED COMPONENTS Core Widgets Multimedia OpenGL Quick)
 
 qt_standard_project_setup()
 
@@ -14,11 +14,11 @@ add_library(WeMedia STATIC
     wemediadecoder.h wemediadecoder.cpp
     wemediapipeline.h wemediapipeline.cpp
     weaudiooutput.h weaudiooutput.cpp
-    wevideowidget.h wevideowidget.cpp
+    weglvideowidget.h weglvideowidget.cpp
     wethreadsafequeue.h
 )
 target_include_directories(WeMedia PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(WeMedia PUBLIC Qt::Core Qt::Widgets Qt::Multimedia Qt::OpenGL Qt::OpenGLWidgets)
+target_link_libraries(WeMedia PUBLIC Qt::Core Qt::Widgets Qt::Multimedia Qt::OpenGL Qt::Quick)
 
 qt_add_executable(WeMPlayer
     WIN32 MACOSX_BUNDLE

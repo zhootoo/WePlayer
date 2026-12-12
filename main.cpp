@@ -1,9 +1,11 @@
+#include "weglvideowidget.h"
 #include "wemainwindow.h"
 
 #include <QApplication>
 
 int main(int argc, char *argv[])
 {
+    WeGLVideoWidget::configureGraphics();
     QApplication application(argc, argv);
     WeMainWindow mainWindow;
     mainWindow.show();

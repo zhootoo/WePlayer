@@ -19,7 +19,7 @@
 
 ## 构建
 
-需要 CMake 3.22+、C++17，以及 Qt 6.5+ 的 Widgets、Multimedia、OpenGL、OpenGLWidgets 模块。测试另外需要 Qt Test 和可在 PATH 中找到的 FFmpeg 命令行工具。
+需要 CMake 3.22+、C++17，以及 Qt 6.5+ 的 Widgets、Multimedia、OpenGL、Quick 模块。测试另外需要 Qt Test 和可在 PATH 中找到的 FFmpeg 命令行工具。
 
 Windows 默认使用 MinGW 和 `thirdparty/win/libFFMPEG` 中的 FFmpeg。请使用与 Qt 匹配的 MinGW，并将 Qt 和编译器的 bin 目录加入 PATH。例如本机：
 
@@ -40,6 +40,8 @@ $env:PATH = 'D:\Qt\Tools\mingw1310_64\bin;D:\Qt\6.8.3\mingw_64\bin;' + $env:PATH
 
 OpenGL 画面需要支持 OpenGL 3.3 的显卡驱动。有音轨的文件需要可用的音频输出设备；纯视频不需要音频设备。
 
+播放器在 Windows 和 Linux 上默认启用 Qt Quick 的 `threaded` 渲染循环，已有的 `QSG_RENDER_LOOP` 设置优先。macOS 使用 Qt 对 OpenGL 的默认渲染循环。
+
 ## 架构
 
 | 类 | 职责 | 使用线程 |
@@ -51,12 +53,13 @@ OpenGL 画面需要支持 OpenGL 3.3 的显卡驱动。有音轨的文件需要�
 | `WeMediaDecoder` | 统一 FFmpeg 送包/收帧、EAGAIN 重试与缓存刷新 | 对应解码线程 |
 | `WeVideoDecoder` / `WeAudioDecoder` | YUV 转换 / PCM 重采样与定位裁剪 | 视频 / 音频解码线程 |
 | `WeAudioOutput` | 音频设备、部分写入、静音补齐、音频主时钟 | 界面线程 |
-| `WeVideoWidget` | 纹理上传、颜色转换、保持比例的 OpenGL 绘制 | 界面线程 |
+| `WeGLVideoWidget` | 接收待显示的共享视频帧，调度 Qt Quick 更新 | 界面线程 |
+| `WeGLVideoWidget::VideoRenderer` | 同步帧引用、上传 YUV 纹理、将画面按比例绘入 FBO | Qt Quick 渲染线程（`threaded` 模式） |
 
 从 `WePlayerController::open()` 开始阅读主流程；线程与队列逻辑在 `WeMediaPipeline`，FFmpeg 细节集中在媒体源和解码器中。`wemediatypes.h` 定义跨线程传递的独立数据，`weffmpegutils.h` 封装资源释放和错误检查。
 
 - 读取线程独占 `AVFormatContext`，完成打开、探测、读取与定位，向各自的有界 Packet 队列分发音视频数据。
-- 视频解码线程独占视频解码器和缩放上下文，生成独立持有的 YUV420P 帧；Qt 界面线程按时钟取帧，通过三张 OpenGL 纹理和着色器显示，并保持画面比例。
+- 视频解码线程独占视频解码器和缩放上下文，生成独立持有的 YUV420P 帧。Qt 界面线程按时钟提交待显示帧。视频区由嵌入 Widgets 的 `QQuickWindow` 承载，Qt Quick 调用 FBO Renderer 完成纹理上传、颜色转换和绘制。
 - 音频解码线程独占音频解码器和重采样上下文，生成设备支持的 PCM；界面线程通过 `QAudioSink` 输出，处理部分写入和设备错误。
 - 音频输出的已播放样本时间作为主时钟；没有音频或音频已结束时使用单调时钟。暂停时暂停输出和时钟，队列背压限制预解码量。
 - 定位通过播放代次淘汰旧 Packet、画面和 PCM。读取线程定位到关键帧，各解码线程刷新自身解码器，丢弃或裁剪目标之前的输出。
